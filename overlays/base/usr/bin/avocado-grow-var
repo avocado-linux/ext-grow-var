@@ -10,7 +10,7 @@
 # block partition for the GPT/MBR work; the dm layer is left to the caller.
 #
 # Guarded by /var/lib/avocado/.resized-var so it runs at most once per
-# install. Invoked by avocado-grow-var.service (oneshot) from the dev
+# install. Invoked by avocado-grow-var.service (oneshot) from this
 # extension.
 
 set -eu
