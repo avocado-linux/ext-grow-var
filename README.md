@@ -12,6 +12,18 @@ It handles GPT and MBR partition tables, and a LUKS-encrypted `/var` (the LUKS a
 then finishes in the initramfs on the next boot). It refuses to touch anything that is not a
 whole disk holding a partition table.
 
+Where you need it:
+
+- Every 2024 machine. The 2024 line (meta-avocado `scarthgap`) has no `avocado-var-grow`
+  recipe, so nothing else grows `/var`.
+- On 2026, the machines whose base image does not grow `/var`. A 2026 machine that names its
+  var partition by label (`AVOCADO_VAR_PART_DEV = "/dev/disk/by-partlabel/..."`) gets
+  `avocado-var-grow` in its initramfs. That service grows the partition when provisioning marks
+  it with GPT attribute bit 56 (`expand: true`), and `x-systemd.growfs` then grows the btrfs.
+  On those machines this extension only confirms the partition is full size. Raspberry Pi
+  (`/dev/mmcblk0p3` on an MBR table) and the Jetson family (`AVOCADO_VAR_PART_DEV = "none"`)
+  do not name var by label and get no `avocado-var-grow`.
+
 `avocado-ext-dev` shipped this service up to 0.2.0 together with development tools. This
 extension carries only the service, so production runtimes can use it.
 
