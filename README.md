@@ -1,51 +1,41 @@
-# ext-template
+# ext-grow-var
 
-GitHub template repo for new Avocado extensions. **Use this template** → then work
-through the checklist below.
+Grow `/var` to fill the disk on first boot.
 
-## New-extension checklist
+A provisioned image sizes the `/var` partition for its own contents. On a larger SD card or
+eMMC, `systemd-growfs` only grows the filesystem to the partition, so the extra space stays
+unused and `/var` starts nearly full. This extension ships a one-shot service,
+`avocado-grow-var.service`, that grows the partition to the end of the disk and then grows the
+btrfs filesystem to match. A marker at `/var/lib/avocado/.resized-var` makes later boots a no-op.
 
-1. Rename the repo `ext-<name>` (or `bsp-<board>`).
-2. `avocado.yaml` — rename the extension key to `avocado-ext-<name>`, fill in
-   `summary`/`description`, set `supported_targets` (and `default_target` for a BSP),
-   list your `packages`. Leave the `sdk.image` line alone.
-3. `.github/workflows/test.yml` — set the matrix `target` to something the extension
-   actually supports (`qemux86-64` is fine for target-agnostic extensions).
-4. `.github/workflows/release.yml` — same, plus add matrix rows for every feed you
-   publish into.
-5. `CHANGELOG.md` — replace the placeholder `0.1.0` entry.
-6. Delete this section from the README and describe the extension instead (see
-   "Using this extension" below — keep that part).
-7. Repo secrets `AVOCADO_CONNECT_TOKEN` and `AVOCADO_CONNECT_ORG` must be set (org-level
-   secrets cover this if the repo is in `avocado-linux`).
+It handles GPT and MBR partition tables, and a LUKS-encrypted `/var` (the LUKS and btrfs resize
+then finishes in the initramfs on the next boot). It refuses to touch anything that is not a
+whole disk holding a partition table.
 
-Release: tag the commit with the exact `avocado.yaml` version, e.g. `git tag 0.1.0 && git push --tags`.
+Where you need it:
 
-## Conventions
+- Every 2024 machine. The 2024 line (meta-avocado `scarthgap`) has no `avocado-var-grow`
+  recipe, so nothing else grows `/var`.
+- On 2026, the machines whose base image does not grow `/var`. A 2026 machine that names its
+  var partition by label (`AVOCADO_VAR_PART_DEV = "/dev/disk/by-partlabel/..."`) gets
+  `avocado-var-grow` in its initramfs. That service grows the partition when provisioning marks
+  it with GPT attribute bit 56 (`expand: true`), and `x-systemd.growfs` then grows the btrfs.
+  On those machines this extension only confirms the partition is full size. Raspberry Pi
+  (`/dev/mmcblk0p3` on an MBR table) and the Jetson family (`AVOCADO_VAR_PART_DEV = "none"`)
+  do not name var by label and get no `avocado-var-grow`.
 
-- **SDK image is release-scoped, not channel-scoped.**
-  `docker.io/avocadolinux/sdk:{{ env.AVOCADO_DISTRO_RELEASE }}` → `avocadolinux/sdk:2026`
-  on a 2026 CI leg, `avocadolinux/sdk:2024` on a 2024 one. Do not append
-  `-{{ env.AVOCADO_DISTRO_CHANNEL }}`. Channel-suffixed tags exist for some channels
-  only (`2024-edge` and `2026-edge` are published, `-next` is not), and `next` is the
-  channel the workflows here use. The release-only tag resolves on every channel. The
-  channel selects the *package feed*.
-- **CI comes from `avocado-linux/actions@v1`**, pinned. The matrix lives in the caller so
-  each repo owns its own target/feed combinations.
-- **The workflows here use the `2024`/`next` feed.** `avocado-linux/actions@v1` *defaults*
-  to `2026`/`edge`, but the workflows pass `2024`/`next` explicitly. Add or move a row to
-  `2026` once the packages your extension depends on are published there. Check
-  `https://repo.avocadolinux.org/2026/next/target/<target>/repodata/repomd.xml`.
+`avocado-ext-dev` shipped this service up to 0.2.0 together with development tools. This
+extension carries only the service, so production runtimes can use it.
 
 ## Using this extension
 
-`ext-template` is an [Avocado](https://avocadolinux.org) extension — a reusable fragment of
+`ext-grow-var` is an [Avocado](https://avocadolinux.org) extension - a reusable fragment of
 build- and runtime-configuration that you compose into your own Avocado project. To use it,
 declare it as a package-sourced extension in your `avocado.yaml` and add it to a runtime:
 
 ```yaml
 extensions:
-  avocado-ext-template:
+  avocado-ext-grow-var:
     source:
       type: package
       version: "*"        # or pin an exact version
@@ -53,7 +43,7 @@ extensions:
 runtimes:
   my-runtime:
     extensions:
-      - avocado-ext-template
+      - avocado-ext-grow-var
 ```
 
 Then install and build:

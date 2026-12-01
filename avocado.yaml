@@ -1,37 +1,44 @@
-# Which targets this extension supports. '*' = any target.
-# For a BSP, replace with the single board target and set default_target.
 supported_targets: '*'
 
 extensions:
-  # Rename to avocado-ext-<name> (or avocado-bsp-<board> for a BSP).
-  avocado-ext-template:
+  avocado-ext-grow-var:
     version: 0.1.0
     release: r0
-    summary: One-line summary
-    description: One-line description
+    summary: Grow /var to fill the disk on first boot
+    description: One-shot service that grows the /var partition and its btrfs filesystem to fill the disk at first boot. Handles GPT and MBR partition tables and LUKS-encrypted /var.
     license: Apache-2.0
-    # Set this to your repository's URL.
-    url: https://github.com/avocado-linux/ext-template
+    url: https://github.com/avocado-linux/ext-grow-var
     vendor: Avocado Linux <info@avocadolinux.org>
 
-    # Runtime packages pulled from the target feed.
-    packages: {}
+    enable_services:
+      - avocado-grow-var.service
 
-    # Optional, delete what you don't use:
-    #
-    # enable_services:
-    #   - foo.service
-    #
-    # on_merge:
-    #   - systemctl start --no-block foo.service
-    #
-    # sdk:
-    #   packages:
-    #     nativesdk-foo: '*'
+    on_merge:
+      # Kick the one-shot resize right after the extension is merged so
+      # the user doesn't have to wait for the next boot. The service is
+      # guarded by /var/lib/avocado/.resized-var, so subsequent boots
+      # are no-ops.
+      - systemctl start --no-block avocado-grow-var.service
 
-# Release-scoped, not channel-scoped: this resolves to avocadolinux/sdk:2026.
-# Do not append the channel: tags such as -edge exist for some channels only,
-# and there is no -next tag, the channel the workflows here use. The
-# release-only tag resolves on every channel.
+    overlay: overlays/base
+
+    packages:
+      # Used by /usr/bin/avocado-grow-var (shipped via the overlay).
+      # The script branches on partition-table type:
+      #   - GPT (imx, x86-64, alif, stm, qemu, renesas, rockchip,
+      #     synaptics, nvidia, qcom): gptfdisk (sgdisk) relocates the
+      #     backup GPT header and rewrites the partition entry.
+      #   - MBR (raspberrypi family - fwup mbr layout): util-linux-sfdisk
+      #     grows the last partition in place.
+      # util-linux-partx then tells the kernel about the new size via
+      # BLKPG; btrfs-tools (already in the base rootfs) grows the
+      # filesystem online; util-linux-{findmnt,lsblk} discover the var
+      # device, parent disk, partition number, and table type.
+      gptfdisk: '*'
+      util-linux-findmnt: '*'
+      util-linux-lsblk: '*'
+      util-linux-partx: '*'
+      util-linux-sfdisk: '*'
+
 sdk:
   image: docker.io/avocadolinux/sdk:{{ env.AVOCADO_DISTRO_RELEASE }}
