@@ -1,0 +1,37 @@
+# Which targets this extension supports. '*' = any target.
+# For a BSP, replace with the single board target and set default_target.
+supported_targets: '*'
+
+extensions:
+  # Rename to avocado-ext-<name> (or avocado-bsp-<board> for a BSP).
+  avocado-ext-template:
+    version: 0.1.0
+    release: r0
+    summary: One-line summary
+    description: One-line description
+    license: Apache-2.0
+    # Set this to your repository's URL.
+    url: https://github.com/avocado-linux/ext-template
+    vendor: Avocado Linux <info@avocadolinux.org>
+
+    # Runtime packages pulled from the target feed.
+    packages: {}
+
+    # Optional, delete what you don't use:
+    #
+    # enable_services:
+    #   - foo.service
+    #
+    # on_merge:
+    #   - systemctl start --no-block foo.service
+    #
+    # sdk:
+    #   packages:
+    #     nativesdk-foo: '*'
+
+# Release-scoped, not channel-scoped: this resolves to avocadolinux/sdk:2026.
+# Do not append the channel: tags such as -edge exist for some channels only,
+# and there is no -next tag, the channel the workflows here use. The
+# release-only tag resolves on every channel.
+sdk:
+  image: docker.io/avocadolinux/sdk:{{ env.AVOCADO_DISTRO_RELEASE }}
