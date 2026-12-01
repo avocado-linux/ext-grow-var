@@ -74,7 +74,14 @@ gpt)
     # so renaming the partition here would make /var unmountable on the next
     # boot. Reuse whatever name the provisioned image gave it.
     varname=$(sgdisk -i "$part" "$disk" | awk -F"'" '/Partition name/ {print $2}')
-    echo "grow-var: var keeps start=$varstart partuuid=$varuuid name=$varname"
+    # Preserve the type GUID and the full attribute mask too: the imx and
+    # qemuarm64 images type var as the /var GUID, and 2026 provisioning marks
+    # it with GPT attribute bit 56. Recreating with a fixed type and no
+    # attributes would reset both. If sgdisk reports neither, fall back to the
+    # generic Linux filesystem type 8300 and set no attributes.
+    vartype=$(sgdisk -i "$part" "$disk" | sed -n 's/^Partition GUID code: \([^ ]*\).*/\1/p')
+    varflags=$(sgdisk -i "$part" "$disk" | sed -n 's/^Attribute flags: \([0-9A-Fa-f]*\).*/\1/p')
+    echo "grow-var: var keeps start=$varstart partuuid=$varuuid name=$varname type=${vartype:-8300} flags=${varflags:-none}"
 
     # Resize via delete + recreate in a single sgdisk invocation so the
     # GPT sees one atomic write. sgdisk only touches the table (not
@@ -82,9 +89,10 @@ gpt)
     echo "grow-var: extending partition $part on $disk to end-of-disk."
     sgdisk -d "$part" \
            -n "${part}:${varstart}:0" \
-           -t "${part}:8300" \
+           -t "${part}:${vartype:-8300}" \
            -u "${part}:${varuuid}" \
            -c "${part}:${varname}" \
+           ${varflags:+-A "${part}:=:${varflags}"} \
            "$disk"
     ;;
 dos)
